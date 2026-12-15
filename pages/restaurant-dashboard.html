@@ -967,7 +967,7 @@
                     `;
                 } else if (req.status === "accepted") {
                     actions = `
-                        <button type="button" onclick="updateRequestStatus('${req.id}', 'collected')" style="padding:5px 10px;border:none;border-radius:6px;background:#2e3d30;color:#fff;cursor:pointer;">Mark Collected</button>
+                        <button type="button" onclick="updateRequestStatus('${req.id}', 'collected', '${food.id || ""}')" style="padding:5px 10px;border:none;border-radius:6px;background:#2e3d30;color:#fff;cursor:pointer;">Mark Collected</button>
                     `;
                 } else {
                     actions = `<span style="color:#788579;font-size:12px;">Completed</span>`;
@@ -984,7 +984,7 @@
             }).join("");
         }
 
-        window.updateRequestStatus = async function(requestId, newStatus) {
+        window.updateRequestStatus = async function(requestId, newStatus, listingId) {
             const { error } = await client
                 .from("food_requests")
                 .update({ status: newStatus })
@@ -993,6 +993,14 @@
             if (error) {
                 showPageMessage("Could not update request: " + error.message, "red");
                 return;
+            }
+
+            if (newStatus === "collected" && listingId) {
+                await client
+                    .from("food_listings")
+                    .update({ status: "collected" })
+                    .eq("id", listingId)
+                    .eq("restaurant_id", currentUser.id);
             }
 
             showPageMessage("Request marked as " + newStatus + ".", "#527657");
