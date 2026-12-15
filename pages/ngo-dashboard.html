@@ -178,6 +178,97 @@
                 font-size: 18px;
             }
         }
+        .food-card {
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .food-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 12px 26px rgba(46, 61, 48, 0.1);
+        }
+        button {
+            transition: transform 0.12s ease, opacity 0.15s ease;
+        }
+        button:active {
+            transform: scale(0.97);
+        }
+        .ngo-stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+            gap: 14px;
+            margin-bottom: 22px;
+        }
+        .ngo-stat-card {
+            background: #fff;
+            border: 1px solid #e4e9e4;
+            border-radius: 14px;
+            padding: 16px;
+        }
+        .ngo-stat-card p {
+            margin: 0;
+            font-size: 12px;
+            color: #6b7c6d;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        .ngo-stat-card h3 {
+            margin: 6px 0 0;
+            font-size: 24px;
+            color: #2e3d30;
+        }
+        .ngo-toolbar {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
+        .ngo-toolbar input, .ngo-toolbar select {
+            padding: 10px 14px;
+            border: 1px solid #d5ddd6;
+            border-radius: 10px;
+            font-size: 14px;
+            background: #fff;
+        }
+        .ngo-toolbar input { flex: 1; min-width: 200px; }
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(25, 35, 27, 0.45);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            padding: 16px;
+        }
+        .modal-backdrop.open {
+            display: flex;
+            animation: fadeIn 0.18s ease;
+        }
+        .modal-box {
+            background: #fff;
+            border-radius: 16px;
+            padding: 24px;
+            max-width: 500px;
+            width: 100%;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.16);
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .filter-pill {
+            padding: 6px 12px;
+            border-radius: 999px;
+            border: 1px solid #d5ddd6;
+            background: #fff;
+            color: #3d4a3e;
+            font-size: 12px;
+            cursor: pointer;
+        }
+        .filter-pill.active {
+            background: #527657;
+            color: #fff;
+            border-color: #527657;
+        }
     </style>
 </head>
 
@@ -196,11 +287,46 @@
 
         <h2 class="section-heading">Available Food</h2>
 
+        <div class="ngo-stats">
+            <div class="ngo-stat-card">
+                <p>Available Donations</p>
+                <h3 id="statAvailable">0</h3>
+            </div>
+            <div class="ngo-stat-card">
+                <p>Active Requests</p>
+                <h3 id="statActiveReq">0</h3>
+            </div>
+            <div class="ngo-stat-card">
+                <p>Collected</p>
+                <h3 id="statCollected">0</h3>
+            </div>
+        </div>
+
+        <div class="ngo-toolbar">
+            <input type="text" id="searchInput" placeholder="Search food name or description..." oninput="renderAvailableFood()">
+            <select id="categoryFilter" onchange="renderAvailableFood()">
+                <option value="all">All Categories</option>
+                <option value="Cooked Meals">Cooked Meals</option>
+                <option value="Bakery">Bakery</option>
+                <option value="Produce">Produce</option>
+                <option value="Packaged">Packaged</option>
+                <option value="Beverages">Beverages</option>
+            </select>
+        </div>
+
         <div id="message" class="message">Loading available food...</div>
         <div id="foodList"></div>
 
         <section style="margin-top:42px;">
-            <h2 style="font-size:20px;margin-bottom:14px;color:#2e3d30;">My Food Requests</h2>
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+                <h2 style="font-size:20px;margin:0;color:#2e3d30;">My Food Requests</h2>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="filter-pill active" onclick="filterNgoRequests('all', this)">All</button>
+                    <button type="button" class="filter-pill" onclick="filterNgoRequests('pending', this)">Pending</button>
+                    <button type="button" class="filter-pill" onclick="filterNgoRequests('accepted', this)">Accepted</button>
+                    <button type="button" class="filter-pill" onclick="filterNgoRequests('collected', this)">Collected</button>
+                </div>
+            </div>
             <div id="requestsMessage" class="message" style="display:block;">Loading your requests...</div>
             <div id="myRequestsList" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:16px;"></div>
         </section>
@@ -216,6 +342,9 @@
         const message = document.getElementById("message");
 
         let currentUser = null;
+        let availableFoods = [];
+        let ngoRequests = [];
+        let ngoRequestFilter = "all";
 
         function safeText(value) {
             return String(value ?? "").replace(/[&<>"']/g, char => ({
@@ -279,12 +408,29 @@
 
             if (error) throw error;
 
+            availableFoods = data || [];
+            document.getElementById("statAvailable").textContent = availableFoods.length;
+            renderAvailableFood();
+        }
+
+        function renderAvailableFood() {
+            const query = (document.getElementById("searchInput")?.value || "").trim().toLowerCase();
+            const category = document.getElementById("categoryFilter")?.value || "all";
+
+            const data = availableFoods.filter(food => {
+                const matchesCategory = category === "all" || food.category === category;
+                const matchesQuery = !query ||
+                    (food.food_name || "").toLowerCase().includes(query) ||
+                    (food.description || "").toLowerCase().includes(query);
+                return matchesCategory && matchesQuery;
+            });
+
             foodList.innerHTML = "";
 
-            if (!data || data.length === 0) {
+            if (data.length === 0) {
                 message.style.display = "block";
                 message.textContent =
-                    "No food listings are available right now. Please check again later.";
+                    "No food listings match your current filter. Please check again later.";
                 return;
             }
 
@@ -419,15 +565,41 @@
                 return;
             }
 
-            if (!data || data.length === 0) {
+            ngoRequests = data || [];
+            document.getElementById("statActiveReq").textContent =
+                ngoRequests.filter(r => r.status === "pending" || r.status === "accepted").length;
+            document.getElementById("statCollected").textContent =
+                ngoRequests.filter(r => r.status === "collected").length;
+
+            renderNgoRequests();
+        }
+
+        window.filterNgoRequests = function(status, btn) {
+            ngoRequestFilter = status;
+            if (btn) {
+                document.querySelectorAll(".filter-pill").forEach(p => p.classList.remove("active"));
+                btn.classList.add("active");
+            }
+            renderNgoRequests();
+        };
+
+        function renderNgoRequests() {
+            const reqMsg = document.getElementById("requestsMessage");
+            const reqList = document.getElementById("myRequestsList");
+
+            const filtered = ngoRequestFilter === "all"
+                ? ngoRequests
+                : ngoRequests.filter(r => r.status === ngoRequestFilter);
+
+            if (filtered.length === 0) {
                 reqMsg.style.display = "block";
-                reqMsg.textContent = "You have not submitted any food requests yet.";
+                reqMsg.textContent = "No requests match this filter.";
                 reqList.innerHTML = "";
                 return;
             }
 
             reqMsg.style.display = "none";
-            reqList.innerHTML = data.map(req => {
+            reqList.innerHTML = filtered.map(req => {
                 const food = req.food_listings || {};
                 return `
                     <article class="food-card" style="padding:18px;">
